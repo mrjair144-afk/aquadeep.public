@@ -222,6 +222,7 @@ table th,table td{padding:6px 10px;border-bottom:1px solid var(--line)}
         <small id="profNote" style="color:var(--mute)" data-i18n="profnote">Illustrative profile estimated from surface temperature, not measured data.</small><small id="profReal" style="color:#6dffb0"></small>
       </div>
       <div class="hint" style="margin-top:6px">Surfaced = reported in last 24 h · Deep Profile = profile reached 1500 m or more · Active = other floats reporting in last 10 days</div>
+      <div class="hint" id="sstDateBox" style="display:none;margin-top:6px"><label for="sstDate" style="display:inline;margin-right:6px">SST date:</label><input type="date" id="sstDate" onchange="loadSST(this.value)" style="padding:3px 8px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px"> <small>(try an earlier date if the colours do not appear)</small></div>
       <div class="hint" id="sstNote" style="display:none;margin-top:6px"></div>
       <div class="det hidden" id="cmpBox">
         <h3 data-i18n="cmp_title">Compare floats</h3>
@@ -603,13 +604,20 @@ setTheme(_th);
 
 /* ---------- NASA SST LAYER ---------- */
 let sstLayer=null,sstErr=0;
-function toggleSST(){
-  if(sstLayer){map.removeLayer(sstLayer);sstLayer=null;$('sstBtn').classList.remove('on');$('sstNote').style.display='none';return}
-  const d=new Date(Date.now()-2*864e5).toISOString().slice(0,10);sstErr=0;
-  sstLayer=L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature/default/${d}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,{opacity:.65,maxNativeZoom:7,maxZoom:12,attribution:'NASA GIBS / GHRSST MUR'});
+function loadSST(d){
+  if(!d)return;
+  if(sstLayer){map.removeLayer(sstLayer);sstLayer=null}
+  sstErr=0;
+  sstLayer=L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature/default/${d}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,{opacity:.7,maxNativeZoom:7,maxZoom:12,attribution:'NASA GIBS / GHRSST MUR'});
   sstLayer.on('tileerror',()=>{sstErr++;if(sstErr>=4){$('sstNote').textContent=T[LANG].sst_err;$('sstNote').style.display='block'}});
-  sstLayer.addTo(map);$('sstBtn').classList.add('on');
+  sstLayer.addTo(map);
   $('sstNote').textContent=T[LANG].sst_note.replace('{d}',d);$('sstNote').style.display='block';
+}
+function toggleSST(){
+  if(sstLayer){map.removeLayer(sstLayer);sstLayer=null;$('sstBtn').classList.remove('on');$('sstNote').style.display='none';$('sstDateBox').style.display='none';return}
+  const d=new Date(Date.now()-3*864e5).toISOString().slice(0,10);
+  $('sstDate').max=new Date().toISOString().slice(0,10);$('sstDate').value=d;
+  $('sstDateBox').style.display='block';$('sstBtn').classList.add('on');loadSST(d);
 }
 
 /* ---------- CSV DOWNLOAD ---------- */
