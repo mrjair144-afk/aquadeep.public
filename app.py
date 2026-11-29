@@ -139,6 +139,7 @@ def run(sql, p=None, fetch=False):
 
 _pk = "SERIAL PRIMARY KEY" if URL else "INTEGER PRIMARY KEY AUTOINCREMENT"
 run(f"CREATE TABLE IF NOT EXISTS alerts(id {_pk}, level TEXT, title TEXT, body TEXT, created TEXT)")
+run(f"CREATE TABLE IF NOT EXISTS alert_requests(id {_pk}, user_id INTEGER, name TEXT, level TEXT, title TEXT, body TEXT, created TEXT, status TEXT)")
 run("CREATE TABLE IF NOT EXISTS favorites(user_id INTEGER, float_id TEXT, PRIMARY KEY(user_id, float_id))")
 
 # Admins are chosen by email: set ADMIN_EMAILS="you@example.com,other@example.com"
@@ -183,6 +184,47 @@ def admin_users():
     if not admin_only():
         return jsonify(error="Admin only"), 403
     return jsonify(users=run("SELECT id,name,email FROM users ORDER BY id", fetch=True))
+
+# ---------------- alert requests (users ask, admin approves) ----------------
+@app.post("/api/alert-requests")
+def req_add():
+    u = current_user()
+    if not u:
+        return jsonify(error="Login required"), 401
+    d = request.get_json(force=True)
+    title = (d.get("title") or "").strip()[:200]
+    if not title:
+        return jsonify(error="Title required"), 400
+    n = run("SELECT COUNT(*) AS n FROM alert_requests WHERE user_id=:u AND status='pending'", {"u": u["id"]}, fetch=True)[0]["n"]
+    if n >= 5:
+        return jsonify(error="You already have 5 pending requests."), 429
+    level = d.get("level") if d.get("level") in ("info", "warning", "danger") else "info"
+    run("INSERT INTO alert_requests(user_id,name,level,title,body,created,status) VALUES(:u,:n,:l,:t,:b,:c,'pending')",
+        {"u": u["id"], "n": u.get("name", ""), "l": level, "t": title, "b": (d.get("body") or "")[:1000],
+         "c": time.strftime("%Y-%m-%d %H:%M")})
+    return jsonify(ok=True)
+
+@app.get("/api/alert-requests")
+def req_list():
+    if not admin_only():
+        return jsonify(error="Admin only"), 403
+    return jsonify(requests=run("SELECT id,name,level,title,body,created FROM alert_requests WHERE status='pending' ORDER BY id", fetch=True))
+
+@app.post("/api/alert-requests/<int:rid>/<act>")
+def req_act(rid, act):
+    if not admin_only():
+        return jsonify(error="Admin only"), 403
+    if act not in ("approve", "reject"):
+        return jsonify(error="Bad action"), 400
+    rows = run("SELECT level,title,body FROM alert_requests WHERE id=:i AND status='pending'", {"i": rid}, fetch=True)
+    if not rows:
+        return jsonify(error="Not found"), 404
+    if act == "approve":
+        x = rows[0]
+        run("INSERT INTO alerts(level,title,body,created) VALUES(:l,:t,:b,:c)",
+            {"l": x["level"], "t": x["title"], "b": x["body"], "c": time.strftime("%Y-%m-%d %H:%M")})
+    run("UPDATE alert_requests SET status=:s WHERE id=:i", {"s": "approved" if act == "approve" else "rejected", "i": rid})
+    return jsonify(ok=True)
 
 # ---------------- favourite floats (per user) ----------------
 @app.get("/api/favorites")
@@ -292,6 +334,25 @@ def floats():
     except Exception as e:
         app.logger.warning("Argo fetch failed: %s", e)
         return jsonify(floats=SAMPLE, source="sample", updated=None)
+
+@app.get("/api/profile/<fid>")
+def profile(fid):
+    """Latest measured temperature profile (last 30 days) of one float from Argo ERDDAP."""
+    if not fid.isdigit():
+        return jsonify(points=[]), 400
+    try:
+        q = '?time,pres,temp&platform_number="%s"&time>=now-30days&temp!=NaN&orderBy("time,pres")' % fid
+        r = requests.get(ERDDAP + q, timeout=25)
+        r.raise_for_status()
+        rows = [x for x in r.json()["table"]["rows"] if x[1] is not None and x[2] is not None]
+        if not rows:
+            return jsonify(points=[])
+        last = max(x[0] for x in rows)
+        pts = [[round(x[1]), round(x[2], 2)] for x in rows if x[0] == last]
+        return jsonify(points=pts, time=last)
+    except Exception as e:
+        app.logger.warning("profile failed: %s", e)
+        return jsonify(points=[])
 
 @app.get("/api/trajectory/<fid>")
 def trajectory(fid):

@@ -121,6 +121,9 @@ table th,table td{padding:6px 10px;border-bottom:1px solid var(--line)}
 .pfzcard .lnks{display:flex;gap:8px;flex-wrap:wrap}
 .pfzcard a{background:#6dffb0;color:#022;font-weight:600;font-size:13px;padding:7px 14px;border-radius:16px;text-decoration:none}
 @media print{.pfzcard a{display:none}}
+
+:root[data-theme="light"]{--bg:#f1f6fa;--panel:#ffffff;--line:#c5d6e2;--text:#0b2233;--mute:#4f6b7e;--cyan:#0a98ad;--orange:#e07b00;--purple:#7a5cff}
+#themeBtn{background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:16px;padding:4px 10px}
 </style>
 </head>
 <body>
@@ -162,7 +165,7 @@ table th,table td{padding:6px 10px;border-bottom:1px solid var(--line)}
       <button data-p="about" data-i18n="nav_about">🔵 About Argo</button>
       <button data-p="help" data-i18n="nav_help">❓ Help</button><button data-p="alerts" data-i18n="nav_alerts">🚨 Alerts</button><button data-p="admin" class="hidden" id="navAdmin" data-i18n="nav_admin">🛠️ Admin</button>
     </nav>
-    <div class="user"><span class="avatar" id="avatar">U</span><span id="uname">User</span><select class="langbtn" id="uiLang" onchange="setLang(this.value)" aria-label="Language"><option value="en">English</option><option value="ta">தமிழ்</option><option value="hi">हिन्दी</option></select><button onclick="window.print()" data-i18n="report">🖨️ Report</button><button onclick="logout()" data-i18n="logout">⏻ Logout</button></div>
+    <div class="user"><span class="avatar" id="avatar">U</span><span id="uname">User</span><button id="themeBtn" onclick="toggleTheme()" title="Light / Dark">🌓</button><select class="langbtn" id="uiLang" onchange="setLang(this.value)" aria-label="Language"><option value="en">English</option><option value="ta">தமிழ்</option><option value="hi">हिन्दी</option></select><button onclick="window.print()" data-i18n="report">🖨️ Report</button><button onclick="logout()" data-i18n="logout">⏻ Logout</button></div>
   </header>
 
   <main>
@@ -191,6 +194,8 @@ table th,table td{padding:6px 10px;border-bottom:1px solid var(--line)}
           <h3 data-i18n="maptitle">📍 Indian Ocean Argo Float Positions</h3>
           <div class="tools"><input id="fs" placeholder="Search float WMO ID…" data-i18n-ph="search" onkeydown="if(event.key==='Enter')findFloat()">
             <button id="pfzBtn" onclick="togglePFZ()" data-i18n="pfz">🐟 Fishing zones</button>
+            <button id="sstBtn" onclick="toggleSST()" data-i18n="sst">🌡️ Sea temperature (NASA)</button>
+            <button id="csvBtn" onclick="downloadCSV()">⬇ CSV</button>
             <div id="ff" style="display:flex;gap:6px;flex-wrap:wrap"><button data-f="all" class="on" data-i18n="all">All</button><button data-f="active" data-i18n="active">Active</button><button data-f="surfaced" data-i18n="surfaced">Surfaced</button><button data-f="deep" data-i18n="deep">Deep Profile</button><button data-f="fav">★</button></div></div>
           <div id="map"></div>
           <div class="stats">
@@ -210,13 +215,20 @@ table th,table td{padding:6px 10px;border-bottom:1px solid var(--line)}
       <div class="det hidden" id="det">
         <h3><span data-i18n="det_title">Float details</span>: <span id="detId"></span></h3>
         <p id="detInfo"></p>
-        <div class="btns"><button id="favBtn" onclick="toggleFav()">☆ Add to favourites</button><button onclick="showTraj()" data-i18n="traj">🧭 Show path</button><button onclick="$('det').classList.add('hidden')">✕</button></div>
+        <div class="btns"><button id="favBtn" onclick="toggleFav()">☆ Add to favourites</button><button onclick="showTraj()" data-i18n="traj">🧭 Show path</button><button id="cmpBtn" onclick="toggleCmp()">⚖ Add to compare</button><button onclick="$('det').classList.add('hidden')">✕</button></div>
         <small id="trajNote" style="color:var(--mute)"></small>
         <div id="detWarn" style="color:#ffd23c;font-size:13px;margin:4px 0"></div>
         <div style="max-width:560px"><canvas id="detc"></canvas></div>
-        <small style="color:var(--mute)" data-i18n="profnote">Illustrative profile estimated from surface temperature, not measured data.</small>
+        <small id="profNote" style="color:var(--mute)" data-i18n="profnote">Illustrative profile estimated from surface temperature, not measured data.</small><small id="profReal" style="color:#6dffb0"></small>
       </div>
       <div class="hint" style="margin-top:6px">Surfaced = reported in last 24 h · Deep Profile = profile reached 1500 m or more · Active = other floats reporting in last 10 days</div>
+      <div class="hint" id="sstNote" style="display:none;margin-top:6px"></div>
+      <div class="det hidden" id="cmpBox">
+        <h3 data-i18n="cmp_title">Compare floats</h3>
+        <div id="cmpChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"></div>
+        <div style="max-width:620px"><canvas id="cmpc"></canvas></div>
+        <small style="color:var(--mute)" data-i18n="cmp_note">Measured profiles where available, otherwise estimated.</small>
+      </div>
       <div class="pfzcard">
         <h3 data-i18n="pfz_title">🐟 Where are the fish? Use the official INCOIS advisory</h3>
         <p data-i18n="pfz_text">This dashboard shows ocean data from Argo floats. It does not show where fish are. Real Potential Fishing Zones are made by INCOIS from satellite sea surface temperature and chlorophyll. Check the latest advisory every day before going to sea.</p>
@@ -256,6 +268,12 @@ table th,table td{padding:6px 10px;border-bottom:1px solid var(--line)}
 
     <div class="page" id="p-alerts"><h2 data-i18n="alerts_title">🚨 Sea Alerts</h2>
       <p id="alertNote" style="color:var(--mute);font-size:13px;margin-bottom:12px" data-i18n="alerts_note">Sample alerts shown. Check INCOIS for official warnings.</p>
+      <div class="info hidden" id="reqBox" style="margin-bottom:14px"><h4>Request an alert</h4>
+        <p style="font-size:13px;color:var(--mute)">Your request goes to the admin and is published only after approval.</p>
+        <label for="rLevel">Level</label><select id="rLevel" style="padding:8px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px"><option value="info">Info</option><option value="warning">Warning</option><option value="danger">Danger</option></select>
+        <label for="rTitle">Title</label><input type="text" id="rTitle">
+        <label for="rBody">Details</label><input type="text" id="rBody">
+        <button class="btn" onclick="sendReq()">Send request</button><div id="rMsg" style="font-size:13px;margin-top:6px"></div></div>
       <div id="alertList"></div></div>
     <div class="page" id="p-admin"><h2 data-i18n="admin_title">🛠️ Admin Panel</h2>
       <div class="info"><h4>Users</h4><div style="overflow-x:auto"><table id="admUsers" style="width:100%;font-size:14px;border-collapse:collapse"></table></div></div>
@@ -264,6 +282,7 @@ table th,table td{padding:6px 10px;border-bottom:1px solid var(--line)}
         <label for="aTitle">Title</label><input type="text" id="aTitle">
         <label for="aBody">Details</label><input type="text" id="aBody">
         <button class="btn" onclick="postAlert()">Post alert</button></div>
+      <div id="admReqs" style="margin-top:14px"></div>
       <div id="admAlerts" style="margin-top:14px"></div></div>
 
     <!-- About -->
@@ -456,6 +475,9 @@ Object.assign(T.hi,{seanote_live:'Open-Meteo मॉडल के लाइव �
 Object.assign(T.en,{pfz:'🐟 Sample fishing zones (demo)',pfzpop:'Sample zone for demo, NOT the real PFZ. See the official INCOIS advisory.',pfz_title:'🐟 Where are the fish? Use the official INCOIS advisory',pfz_text:'This dashboard shows ocean data from Argo floats. It does not show where fish are. Real Potential Fishing Zones are made by INCOIS from satellite sea surface temperature and chlorophyll. Check the latest advisory every day before going to sea.',pfz_b1:'Open PFZ advisory',pfz_b2:'PFZ interactive map',pfz_b3:'PFZ geoportal',stale:'⚠ This reading is more than 24 hours old. The float may have drifted since.'});
 Object.assign(T.ta,{pfz:'🐟 மாதிரி மீன்பிடி மண்டலம் (டெமோ)',pfzpop:'இது மாதிரி மண்டலம், உண்மையான PFZ அல்ல. அதிகாரப்பூர்வ INCOIS அறிவுரையைப் பார்க்கவும்.',pfz_title:'🐟 மீன் எங்கே உள்ளது? அதிகாரப்பூர்வ INCOIS அறிவுரையைப் பாருங்கள்',pfz_text:'இந்த dashboard Argo மிதவைகளின் கடல் தகவலைக் காட்டுகிறது. மீன் எங்கே உள்ளது என்பதைக் காட்டாது. உண்மையான மீன்பிடி மண்டலங்களை INCOIS செயற்கைக்கோள் கடல் மேற்பரப்பு வெப்பநிலை மற்றும் குளோரோபில் தகவலிலிருந்து உருவாக்குகிறது. கடலுக்குச் செல்லும் முன் ஒவ்வொரு நாளும் சமீபத்திய அறிவுரையைப் பாருங்கள்.',pfz_b1:'PFZ அறிவுரையைத் திற',pfz_b2:'PFZ ஊடாடும் வரைபடம்',pfz_b3:'PFZ ஜியோபோர்டல்',stale:'⚠ இந்த அளவீடு 24 மணி நேரத்துக்கும் மேல் பழையது. மிதவை இடம் மாறியிருக்கலாம்.'});
 Object.assign(T.hi,{pfz:'🐟 नमूना मछली क्षेत्र (डेमो)',pfzpop:'यह नमूना क्षेत्र है, असली PFZ नहीं। INCOIS की आधिकारिक सलाह देखें।',pfz_title:'🐟 मछली कहाँ है? आधिकारिक INCOIS सलाह देखें',pfz_text:'यह डैशबोर्ड आर्गो फ्लोट का समुद्री डेटा दिखाता है। यह नहीं बताता कि मछली कहाँ है। असली संभावित मछली क्षेत्र INCOIS उपग्रह से मिले समुद्री सतह तापमान और क्लोरोफिल के आधार पर बनाता है। समुद्र में जाने से पहले रोज़ ताज़ा सलाह देखें।',pfz_b1:'PFZ सलाह खोलें',pfz_b2:'PFZ इंटरैक्टिव नक्शा',pfz_b3:'PFZ जियोपोर्टल',stale:'⚠ यह माप 24 घंटे से पुराना है। फ्लोट तब से खिसक चुका हो सकता है।'});
+Object.assign(T.en,{sst:'🌡️ Sea temperature (NASA)',sst_note:'NASA satellite sea surface temperature (GHRSST MUR), date {d}. Satellite images can be 1–3 days old. This is not an official fishing advisory.',sst_err:'SST layer could not be loaded right now. Try again later.',profreal:'✔ Measured Argo profile',cmp_add:'⚖ Add to compare',cmp_rm:'⚖ Remove from compare',cmp_title:'Compare floats',cmp_note:'Measured profiles where available, otherwise estimated.'});
+Object.assign(T.ta,{sst:'🌡️ கடல் வெப்பநிலை (NASA)',sst_note:'NASA செயற்கைக்கோள் கடல் மேற்பரப்பு வெப்பநிலை (GHRSST MUR), தேதி {d}. செயற்கைக்கோள் படங்கள் 1–3 நாள் பழையதாக இருக்கலாம். இது அதிகாரப்பூர்வ மீன்பிடி அறிவுரை அல்ல.',sst_err:'SST அடுக்கை இப்போது ஏற்ற முடியவில்லை. பிறகு முயற்சிக்கவும்.',profreal:'✔ அளவிடப்பட்ட Argo வரைபடம்',cmp_add:'⚖ ஒப்பீட்டில் சேர்',cmp_rm:'⚖ ஒப்பீட்டிலிருந்து நீக்கு',cmp_title:'மிதவைகளை ஒப்பிடுக',cmp_note:'கிடைத்தால் அளவிடப்பட்ட வரைபடம், இல்லையெனில் மதிப்பீடு.'});
+Object.assign(T.hi,{sst:'🌡️ समुद्री तापमान (NASA)',sst_note:'NASA उपग्रह समुद्री सतह तापमान (GHRSST MUR), तारीख {d}। उपग्रह चित्र 1–3 दिन पुराने हो सकते हैं। यह आधिकारिक मछली सलाह नहीं है।',sst_err:'SST परत अभी लोड नहीं हो सकी। बाद में फिर कोशिश करें।',profreal:'✔ मापा गया आर्गो प्रोफ़ाइल',cmp_add:'⚖ तुलना में जोड़ें',cmp_rm:'⚖ तुलना से हटाएँ',cmp_title:'फ्लोट की तुलना',cmp_note:'जहाँ उपलब्ध हो मापे गए प्रोफ़ाइल, अन्यथा अनुमानित।'});
 const SPEECH={en:'en-IN',ta:'ta-IN',hi:'hi-IN'};
 let LANG='en';try{LANG=localStorage.getItem('aq_lang')||'en'}catch(e){}
 if(!T[LANG])LANG='en';
@@ -496,17 +518,6 @@ function findFloat(){
 /* ---------- FLOAT DETAILS + FAVOURITES + PATH ---------- */
 function ageH(t){const d=new Date(t);return isNaN(d)?null:(Date.now()-d.getTime())/36e5}
 function ago(t){const h=ageH(t);if(h===null)return 'n/a';if(h<1)return '<1 h ago';if(h<48)return Math.round(h)+' h ago';return Math.round(h/24)+' days ago'}
-function showDet(f){
-  detFloat=f;$('det').classList.remove('hidden');
-  $('detId').textContent='WMO '+f.id;
-  $('detInfo').textContent=`🌡️ ${f.t??'n/a'} °C · 🧂 ${f.s??'n/a'} PSU · ⬇️ ${f.d?f.d+' m':'n/a'} · 📍 ${f.lat}, ${f.lon}${f.time?' · 🕒 '+ago(f.time):''}`;
-  $('trajNote').textContent='';$('detWarn').textContent=(f.time&&ageH(f.time)>24)?T[LANG].stale:'';updFav();
-  const t0=f.t||28,D=[0,50,100,200,500,1000,1500,2000],tp=D.map(d=>+(t0-(t0-2.4)*(1-Math.exp(-d/350))).toFixed(1));
-  Chart.defaults.color='#8fb0c0';Chart.defaults.borderColor='#16405a';
-  if(detChart)detChart.destroy();
-  detChart=new Chart($('detc'),{type:'line',data:{labels:D.map(d=>d+' m'),datasets:[{label:'°C',data:tp,borderColor:'#27d3e6',tension:.35}]},options:{plugins:{legend:{display:false}}}});
-  $('det').scrollIntoView({behavior:'smooth',block:'nearest'});
-}
 function updFav(){$('favBtn').textContent=T[LANG][favs().includes(detFloat.id)?'fav_remove':'fav_add']}
 async function loadFavs(){
   if(!tok())return;
@@ -571,6 +582,7 @@ const sampleAlerts=[
  {level:'warning',title:'Strong winds: Southern Indian Ocean',body:'Sample: winds of 35-40 km/h expected.',created:'sample'},
  {level:'info',title:'Calm seas: Lakshadweep',body:'Sample: good conditions for fishing.',created:'sample'}];
 async function loadAlerts(){
+  const rb=$('reqBox');if(rb&&tok())rb.classList.remove('hidden');
   let a=[];
   try{const r=await fetch('/api/alerts');if(r.ok)a=(await r.json()).alerts||[]}catch(e){}
   const sample=!a.length;if(sample)a=sampleAlerts;
@@ -580,9 +592,84 @@ async function loadAlerts(){
 setLang(LANG);
 loadSea();
 
+/* ---------- THEME ---------- */
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t);try{localStorage.setItem('aq_theme',t)}catch(e){}
+  const l=t==='light';Chart.defaults.color=l?'#4f6b7e':'#8fb0c0';Chart.defaults.borderColor=l?'#c5d6e2':'#16405a';
+}
+function toggleTheme(){setTheme(document.documentElement.getAttribute('data-theme')==='light'?'dark':'light')}
+let _th='dark';try{_th=localStorage.getItem('aq_theme')||'dark'}catch(e){}
+setTheme(_th);
+
+/* ---------- NASA SST LAYER ---------- */
+let sstLayer=null,sstErr=0;
+function toggleSST(){
+  if(sstLayer){map.removeLayer(sstLayer);sstLayer=null;$('sstBtn').classList.remove('on');$('sstNote').style.display='none';return}
+  const d=new Date(Date.now()-2*864e5).toISOString().slice(0,10);sstErr=0;
+  sstLayer=L.tileLayer(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GHRSST_L4_MUR_Sea_Surface_Temperature/default/${d}/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png`,{opacity:.65,maxNativeZoom:7,maxZoom:12,attribution:'NASA GIBS / GHRSST MUR'});
+  sstLayer.on('tileerror',()=>{sstErr++;if(sstErr>=4){$('sstNote').textContent=T[LANG].sst_err;$('sstNote').style.display='block'}});
+  sstLayer.addTo(map);$('sstBtn').classList.add('on');
+  $('sstNote').textContent=T[LANG].sst_note.replace('{d}',d);$('sstNote').style.display='block';
+}
+
+/* ---------- CSV DOWNLOAD ---------- */
+function downloadCSV(){
+  const fv=favs();
+  const rows=markers.filter(({f})=>ffilter==='all'||(ffilter==='fav'?fv.includes(f.id):f.st===ffilter)).map(({f})=>f);
+  const head=['wmo_id','latitude','longitude','temperature_c','salinity_psu','max_depth_m','status','reported_time'];
+  const q=v=>v==null?'':'"'+String(v).replace(/"/g,'""')+'"';
+  const csv=[head.join(',')].concat(rows.map(f=>[f.id,f.lat,f.lon,f.t,f.s,f.d,f.st,f.time].map(q).join(','))).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
+  a.download='argo_floats_'+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+/* ---------- PROFILES (measured when backend has them) + COMPARE ---------- */
+const profCache={};let cmpIds=[],cmpChart=null;
+function estProfile(f){const t0=f.t||28;return [0,50,100,200,500,1000,1500,2000].map(d=>({x:+(t0-(t0-2.4)*(1-Math.exp(-d/350))).toFixed(1),y:d}))}
+async function getProfile(f){
+  if(profCache[f.id])return profCache[f.id];
+  let res={pts:estProfile(f),real:false};
+  try{const r=await fetch('/api/profile/'+f.id);if(r.ok){const j=await r.json();if(j.points&&j.points.length>=3)res={pts:j.points.map(p=>({x:p[1],y:p[0]})),real:true,time:j.time}}}catch(e){}
+  profCache[f.id]=res;return res;
+}
+function showDet(f){
+  detFloat=f;$('det').classList.remove('hidden');
+  $('detId').textContent='WMO '+f.id;
+  $('detInfo').textContent=`🌡️ ${f.t??'n/a'} °C · 🧂 ${f.s??'n/a'} PSU · ⬇️ ${f.d?f.d+' m':'n/a'} · 📍 ${f.lat}, ${f.lon}${f.time?' · 🕒 '+ago(f.time):''}`;
+  $('trajNote').textContent='';$('detWarn').textContent=(f.time&&ageH(f.time)>24)?T[LANG].stale:'';
+  updFav();updCmpBtn();drawProfile(f);
+  $('det').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+async function drawProfile(f){
+  const p=await getProfile(f);if(detFloat!==f)return;
+  if(detChart)detChart.destroy();
+  detChart=new Chart($('detc'),{type:'scatter',data:{datasets:[{label:'°C',data:p.pts,showLine:true,borderColor:'#27d3e6',backgroundColor:'#27d3e6',tension:.3,pointRadius:3}]},options:{plugins:{legend:{display:false}},scales:{x:{title:{display:true,text:'°C'}},y:{reverse:true,title:{display:true,text:'m'}}}}});
+  $('profNote').style.display=p.real?'none':'';
+  $('profReal').textContent=p.real?T[LANG].profreal+(p.time?' · '+String(p.time).slice(0,10):''):'';
+}
+function updCmpBtn(){$('cmpBtn').textContent=T[LANG][cmpIds.includes(detFloat.id)?'cmp_rm':'cmp_add']}
+function toggleCmp(){
+  const id=detFloat.id,i=cmpIds.indexOf(id);
+  if(i>=0)cmpIds.splice(i,1);else{if(cmpIds.length>=4)cmpIds.shift();cmpIds.push(id)}
+  updCmpBtn();drawCmp();
+}
+function rmCmp(id){cmpIds=cmpIds.filter(x=>x!==id);if(detFloat)updCmpBtn();drawCmp()}
+async function drawCmp(){
+  const box=$('cmpBox');if(!cmpIds.length){box.classList.add('hidden');return}
+  box.classList.remove('hidden');
+  const cols=['#27d3e6','#ff9d3c','#a58bff','#6dffb0'];
+  const fl=cmpIds.map(id=>markers.find(m=>m.f.id===id)).filter(Boolean).map(m=>m.f);
+  const profs=await Promise.all(fl.map(getProfile));
+  $('cmpChips').innerHTML=fl.map((f,i)=>`<span style="border:1px solid ${cols[i]};color:${cols[i]};border-radius:14px;padding:3px 10px;font-size:13px">WMO ${esc(f.id)} <a href="#" onclick="rmCmp('${esc(f.id)}');return false" style="color:inherit">✕</a></span>`).join('');
+  if(cmpChart)cmpChart.destroy();
+  cmpChart=new Chart($('cmpc'),{type:'scatter',data:{datasets:fl.map((f,i)=>({label:'WMO '+f.id,data:profs[i].pts,showLine:true,borderColor:cols[i],backgroundColor:cols[i],pointRadius:2,tension:.3}))},options:{scales:{x:{title:{display:true,text:'°C'}},y:{reverse:true,title:{display:true,text:'m'}}}}});
+}
+
 /* ---------- ADMIN (backend only) ---------- */
 const AH=()=>({'Content-Type':'application/json',Authorization:'Bearer '+tok()});
-async function loadAdmin(){
+async function loadAdmin(){loadReqs();
   try{const r=await fetch('/api/admin/users',{headers:AH()});const j=await r.json();
     $('admUsers').innerHTML='<tr><th align="left">ID</th><th align="left">Name</th><th align="left">Email</th></tr>'+(j.users||[]).map(u=>`<tr><td>${u.id}</td><td>${esc(u.name)}</td><td>${esc(u.email)}</td></tr>`).join('')}catch(e){}
   try{const r=await fetch('/api/alerts');const j=await r.json();
@@ -594,6 +681,26 @@ async function postAlert(){
   $('aTitle').value='';$('aBody').value='';loadAdmin();
 }
 async function delAlert(id){await fetch('/api/alerts/'+id,{method:'DELETE',headers:AH()});loadAdmin()}
+
+/* ---------- ALERT REQUESTS (backend only) ---------- */
+async function sendReq(){
+  const title=$('rTitle').value.trim();if(!title){$('rMsg').textContent='Title required.';return}
+  try{
+    const r=await fetch('/api/alert-requests',{method:'POST',headers:AH(),body:JSON.stringify({level:$('rLevel').value,title,body:$('rBody').value})});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||'Failed');
+    $('rMsg').textContent='✔ Sent to admin. It will appear after approval.';$('rTitle').value='';$('rBody').value='';
+  }catch(e){$('rMsg').textContent=e.message}
+}
+async function loadReqs(){
+  if(sessionStorage.getItem('aq_admin')!=='1')return;
+  try{
+    const r=await fetch('/api/alert-requests',{headers:AH()});const j=await r.json();
+    const a=j.requests||[];
+    $('admReqs').innerHTML='<h4 style="margin-bottom:8px">Pending alert requests ('+a.length+')</h4>'+(a.length?a.map(x=>`<div class="alrt ${esc(x.level)}"><b>${esc(x.title)}</b> <small>by ${esc(x.name||'')} · ${esc(x.created||'')}</small><p>${esc(x.body||'')}</p><button onclick="reqAct(${x.id},'approve')">✔ Approve</button> <button onclick="reqAct(${x.id},'reject')">✕ Reject</button></div>`).join(''):'<p style="color:var(--mute);font-size:13px">No pending requests.</p>');
+  }catch(e){}
+}
+async function reqAct(id,act){await fetch('/api/alert-requests/'+id+'/'+act,{method:'POST',headers:AH()});loadReqs();loadAdmin()}
 </script>
 </body>
 </html>
